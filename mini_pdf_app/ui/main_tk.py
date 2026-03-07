@@ -22,7 +22,8 @@ class PdfCsvApp(tk.Tk):
     def __init__(self) -> None:
         super().__init__()
         self.title("PDF → CSV (банковские выписки)")
-        self.geometry("900x600")
+        self.geometry("1400x650")
+        self.minsize(800, 400)
 
         self.pdf_path: Optional[Path] = None
         self.rows = []
@@ -41,6 +42,12 @@ class PdfCsvApp(tk.Tk):
         self.columns_var = tk.StringVar()
         entry_cols = ttk.Entry(top_frame, textvariable=self.columns_var, width=5)
         entry_cols.pack(side=tk.LEFT)
+
+        ttk.Label(top_frame, text="Gap (опц.):").pack(side=tk.LEFT, padx=(12, 4))
+        self.gap_var = tk.StringVar(value="3")
+        entry_gap = ttk.Entry(top_frame, textvariable=self.gap_var, width=4)
+        entry_gap.pack(side=tk.LEFT)
+        ttk.Label(top_frame, text="(меньше = больше колонок)", font=("", 8)).pack(side=tk.LEFT, padx=(2, 0))
 
         btn_save = ttk.Button(top_frame, text="Сохранить CSV…", command=self.on_save_csv)
         btn_save.pack(side=tk.LEFT, padx=(12, 0))
@@ -77,6 +84,16 @@ class PdfCsvApp(tk.Tk):
             )
             return None
 
+    def _parse_gap(self) -> int:
+        raw = (self.gap_var.get() or "3").strip()
+        if not raw:
+            return 3
+        try:
+            value = int(raw)
+            return max(1, min(20, value))
+        except ValueError:
+            return 3
+
     def _password_callback(self) -> Optional[str]:
         pwd = simpledialog.askstring(
             "Пароль PDF",
@@ -109,13 +126,14 @@ class PdfCsvApp(tk.Tk):
             return
 
         columns = self._parse_columns()
+        gap = self._parse_gap()
 
         self._set_busy(True)
         try:
             self.rows = extract_rows(
                 str(self.pdf_path),
                 columns=columns,
-                gap_threshold=5,
+                gap_threshold=gap,
                 password_callback=self._password_callback,
             )
         except PdfPasswordCancelled:
@@ -179,9 +197,10 @@ class PdfCsvApp(tk.Tk):
         columns = [f"col_{i+1}" for i in range(max_cols)]
 
         self.tree["columns"] = columns
+        col_width = max(80, min(150, 1200 // max(1, len(columns))))  # подогнать по количеству колонок
         for i, col in enumerate(columns, start=1):
             self.tree.heading(col, text=f"Колонка {i}")
-            self.tree.column(col, width=120, stretch=True)
+            self.tree.column(col, width=col_width, stretch=True)
 
         for row in sample:
             values = [str(row[i]) if i < len(row) else "" for i in range(max_cols)]
